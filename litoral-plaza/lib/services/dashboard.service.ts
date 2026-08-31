@@ -203,6 +203,18 @@ export class DashboardService {
       .sort((a, b) => b.value - a.value);
   }
 
+  static async getDistributionByDepartment(restrictToIds?: string[]): Promise<Distribution[]> {
+    const employees = await this.loadEmployees(restrictToIds);
+    const now = new Date();
+    const map = new Map<string, number>();
+    for (const e of employees) {
+      if (!this.activeAt(e, now)) continue;
+      const key = e.departmentName ?? "Sem departamento";
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    return [...map.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
+  }
+
   static async getTenureDistribution(restrictToIds?: string[]): Promise<Distribution[]> {
     const employees = await this.loadEmployees(restrictToIds);
     const now = new Date();

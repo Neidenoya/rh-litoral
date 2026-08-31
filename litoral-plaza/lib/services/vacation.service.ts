@@ -9,6 +9,31 @@ import type { SessionUser } from "@/lib/auth/session";
 import type { VacationApprovalAction, VacationRequestStatus } from "@prisma/client";
 
 export class VacationService {
+  /**
+   * Ações disponíveis para o usuário em uma solicitação, dado o estado e o
+   * papel — usado para renderizar os botões corretos na interface.
+   */
+  static availableActions(params: {
+    status: VacationRequestStatus;
+    isRh: boolean;
+    isManager: boolean;
+    isOwner: boolean;
+  }): VacationApprovalAction[] {
+    const { status, isRh, isManager, isOwner } = params;
+    const acts: VacationApprovalAction[] = [];
+    if (status === "SOLICITADA" && (isRh || isManager)) {
+      acts.push("APROVAR", "REPROVAR", "SOLICITAR_ALTERACAO");
+    } else if (status === "APROVADA_GESTOR" && isRh) {
+      acts.push("APROVAR", "REPROVAR", "SOLICITAR_ALTERACAO");
+    } else if (status === "APROVADA_RH" && isRh) {
+      acts.push("CONFIRMAR", "REPROVAR");
+    }
+    if ((isOwner || isRh) && status !== "CANCELADA" && status !== "REPROVADA") {
+      if (!acts.includes("CANCELAR")) acts.push("CANCELAR");
+    }
+    return acts;
+  }
+
   /** Cria uma solicitação de férias (fluxo: COLABORADOR → GESTOR → RH). */
   static async request(
     user: SessionUser,
