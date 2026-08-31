@@ -23,7 +23,7 @@
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",
     "@prisma/client": "6.19.3",
-    "@tanstack/react-table": "^9.2.4",
+    "@tanstack/react-table": "^8.21.3",
     "@xyflow/react": "^12.11.5",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
