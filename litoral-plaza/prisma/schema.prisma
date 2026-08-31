@@ -1,0 +1,575 @@
+// ============================================================================
+// LITORAL PLAZA — Gestão Integrada de Pessoas
+// Schema Prisma (fonte única de verdade dos dados de RH)
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+/// Perfis de acesso (RBAC). Base para todo o controle de permissões.
+enum UserRole {
+  ADMIN
+  RH
+  DIRETORIA
+  GESTOR
+  COLABORADOR
+}
+
+/// Situação do colaborador. "Férias" é derivada das solicitações de férias.
+enum EmployeeStatus {
+  ATIVO
+  EXPERIENCIA
+  AFASTADO
+  DESLIGADO
+}
+
+/// Tipo de contrato de trabalho.
+enum EmploymentType {
+  CLT
+  PJ
+  ESTAGIO
+  TEMPORARIO
+  APRENDIZ
+  TERCEIRIZADO
+}
+
+/// Tipos de movimentação/histórico do colaborador (nunca são apagados).
+enum MovementType {
+  ADMISSAO
+  PROMOCAO
+  TRANSFERENCIA
+  MUDANCA_CARGO
+  MUDANCA_AREA
+  MUDANCA_GESTOR
+  AFASTAMENTO
+  RETORNO
+  DESLIGAMENTO
+}
+
+/// Estados possíveis do fluxo de aprovação de férias:
+/// COLABORADOR -> GESTOR -> RH -> CONFIRMAÇÃO.
+enum VacationRequestStatus {
+  SOLICITADA
+  APROVADA_GESTOR
+  APROVADA_RH
+  CONFIRMADA
+  REPROVADA
+  CANCELADA
+  ALTERACAO_SOLICITADA
+}
+
+/// Ações registradas no histórico de aprovação de férias.
+enum VacationApprovalAction {
+  SOLICITAR
+  APROVAR
+  REPROVAR
+  SOLICITAR_ALTERACAO
+  CANCELAR
+  CONFIRMAR
+}
+
+/// Situação de uma vaga.
+enum VacancyStatus {
+  ABERTA
+  EM_PROCESSO
+  CONGELADA
+  PREENCHIDA
+  CANCELADA
+}
+
+/// Situação do contrato de experiência.
+enum ProbationStatus {
+  EM_ANDAMENTO
+  PRORROGADO
+  EFETIVADO
+  DESLIGADO
+}
+
+/// Decisão ao final do contrato de experiência.
+enum ProbationDecision {
+  EFETIVAR
+  PRORROGAR
+  DESLIGAR
+}
+
+/// Categorias de alertas gerados pelo sistema.
+enum AlertType {
+  FERIAS
+  ANIVERSARIO
+  TEMPO_EMPRESA
+  EXPERIENCIA
+  DOCUMENTO
+  APROVACAO
+  VAGA
+}
+
+/// Prioridade do alerta.
+enum AlertPriority {
+  CRITICO
+  ATENCAO
+  INFORMACAO
+}
+
+/// Situação do alerta.
+enum AlertStatus {
+  ABERTO
+  LIDO
+  RESOLVIDO
+}
+
+/// Tipos de documento do colaborador.
+enum DocumentType {
+  RG
+  CPF
+  CTPS
+  CONTRATO
+  ASO
+  CERTIFICADO
+  DIPLOMA
+  COMPROVANTE_RESIDENCIA
+  OUTRO
+}
+
+// ============================================================================
+// AUTENTICAÇÃO / RBAC
+// ============================================================================
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         UserRole  @default(COLABORADOR)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+
+  // Vínculo opcional com o cadastro de colaborador (fonte única de verdade).
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  employeeId String?   @unique
+
+  auditLogs AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role])
+  @@index([isActive])
+}
+
+// ============================================================================
+// ESTRUTURA ORGANIZACIONAL
+// ============================================================================
+
+model Company {
+  id        String  @id @default(cuid())
+  name      String
+  legalName String?
+  cnpj      String?
+  code      String  @unique
+
+  units       Unit[]
+  departments Department[]
+  positions   Position[]
+  costCenters CostCenter[]
+  employees   Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Unit {
+  id      String  @id @default(cuid())
+  name    String
+  code    String  @unique
+  address String?
+  city    String?
+  state   String?
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId String
+
+  employees Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model Department {
+  id   String @id @default(cuid())
+  name String
+  code String @unique
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId String
+
+  areas     Area[]
+  employees Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model Area {
+  id   String @id @default(cuid())
+  name String
+  code String @unique
+
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  departmentId String
+
+  employees Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([departmentId])
+}
+
+model Position {
+  id    String @id @default(cuid())
+  name  String
+  code  String @unique
+  level Int    @default(0) // nível hierárquico do cargo (0 = mais alto)
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId String
+
+  employees    Employee[]
+  jobVacancies JobVacancy[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model CostCenter {
+  id   String @id @default(cuid())
+  name String
+  code String @unique
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId String
+
+  employees Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+// ============================================================================
+// COLABORADOR (núcleo — fonte única de verdade)
+// ============================================================================
+
+model Employee {
+  id             String @id @default(cuid())
+  employeeNumber String @unique // matrícula
+
+  // Dados pessoais
+  firstName      String
+  lastName       String
+  fullName       String
+  preferredName  String? // nome social
+  birthDate      DateTime
+  corporateEmail String   @unique
+  phone          String?
+  photoUrl       String?
+  cpfEncrypted   String? // CPF cifrado em repouso (AES-256-GCM) — LGPD
+
+  // Dados profissionais
+  hireDate        DateTime // admissão
+  terminationDate DateTime? // desligamento
+  employmentType  EmploymentType @default(CLT)
+  jobFunction     String? // função (distinta do cargo)
+  workSchedule    String? // jornada (ex.: "44h semanais")
+  status          EmployeeStatus @default(ATIVO)
+
+  // Estrutura organizacional
+  company      Company     @relation(fields: [companyId], references: [id])
+  companyId    String
+  unit         Unit?       @relation(fields: [unitId], references: [id])
+  unitId       String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  departmentId String?
+  area         Area?       @relation(fields: [areaId], references: [id])
+  areaId       String?
+  position     Position    @relation(fields: [positionId], references: [id])
+  positionId   String
+  costCenter   CostCenter? @relation(fields: [costCenterId], references: [id])
+  costCenterId String?
+
+  // Hierarquia (organograma derivado desta relação)
+  manager      Employee?  @relation("EmployeeHierarchy", fields: [managerId], references: [id])
+  managerId    String?
+  subordinates Employee[] @relation("EmployeeHierarchy")
+
+  // Relações de módulos
+  user             User?
+  movements        EmployeeMovement[]
+  vacationBalances VacationBalance[]
+  vacationRequests VacationRequest[]
+  probationPeriods ProbationPeriod[]
+  documents        EmployeeDocument[]
+  alerts           Alert[]
+  filledVacancies  JobVacancy[]       @relation("VacancyFilledBy")
+  managedVacancies JobVacancy[]       @relation("VacancyManager")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([managerId])
+  @@index([status])
+  @@index([companyId])
+  @@index([departmentId])
+  @@index([areaId])
+  @@index([positionId])
+  @@index([hireDate])
+  @@index([birthDate])
+}
+
+// ============================================================================
+// MOVIMENTAÇÕES / HISTÓRICO (nunca apagado)
+// ============================================================================
+
+model EmployeeMovement {
+  id            String       @id @default(cuid())
+  employee      Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId    String
+  type          MovementType
+  effectiveDate DateTime     @default(now())
+  description   String
+
+  // Snapshot do valor anterior/novo (para auditoria da mudança)
+  previousValue String?
+  newValue      String?
+
+  registeredById String? // usuário que registrou
+
+  createdAt DateTime @default(now())
+
+  @@index([employeeId])
+  @@index([type])
+  @@index([effectiveDate])
+}
+
+// ============================================================================
+// FÉRIAS
+// ============================================================================
+
+/// Período aquisitivo e saldo de férias.
+model VacationBalance {
+  id         String   @id @default(cuid())
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId String
+
+  acquisitionStart   DateTime // início do período aquisitivo
+  acquisitionEnd     DateTime // fim do período aquisitivo (12 meses)
+  concessiveDeadline DateTime // limite para gozo (fim do período concessivo)
+
+  entitledDays  Int @default(30) // dias de direito
+  usedDays      Int @default(0) // dias já gozados
+  scheduledDays Int @default(0) // dias agendados/confirmados
+
+  requests VacationRequest[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId])
+  @@index([concessiveDeadline])
+}
+
+/// Solicitação de férias e seu fluxo de aprovação.
+model VacationRequest {
+  id         String           @id @default(cuid())
+  employee   Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId String
+  balance    VacationBalance? @relation(fields: [balanceId], references: [id], onDelete: SetNull)
+  balanceId  String?
+
+  startDate DateTime
+  endDate   DateTime
+  days      Int
+  sellDays  Int                   @default(0) // abono pecuniário
+  status    VacationRequestStatus @default(SOLICITADA)
+  notes     String?
+
+  approvalHistory VacationApprovalHistory[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId])
+  @@index([status])
+  @@index([startDate])
+}
+
+model VacationApprovalHistory {
+  id         String                 @id @default(cuid())
+  request    VacationRequest        @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  requestId  String
+  action     VacationApprovalAction
+  fromStatus VacationRequestStatus?
+  toStatus   VacationRequestStatus
+  actorId    String? // usuário que executou a ação
+  actorName  String?
+  comment    String?
+
+  createdAt DateTime @default(now())
+
+  @@index([requestId])
+}
+
+// ============================================================================
+// EXPERIÊNCIA (contrato de experiência)
+// ============================================================================
+
+model ProbationPeriod {
+  id         String   @id @default(cuid())
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId String
+
+  startDate       DateTime
+  firstEndDate    DateTime // fim do primeiro período
+  extendedEndDate DateTime? // fim após prorrogação
+  status          ProbationStatus    @default(EM_ANDAMENTO)
+  decision        ProbationDecision?
+  decidedAt       DateTime?
+  decidedById     String?
+  notes           String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId])
+  @@index([status])
+}
+
+// ============================================================================
+// VAGAS
+// ============================================================================
+
+model JobVacancy {
+  id   String @id @default(cuid())
+  code String @unique
+
+  position   Position @relation(fields: [positionId], references: [id])
+  positionId String
+  areaName   String? // área da vaga (texto, pois vaga pode preceder a estrutura)
+
+  manager   Employee? @relation("VacancyManager", fields: [managerId], references: [id])
+  managerId String?
+
+  reason           String // motivo (substituição, aumento de quadro...)
+  headcount        Int           @default(1)
+  openedAt         DateTime      @default(now())
+  expectedFillDate DateTime?
+  status           VacancyStatus @default(ABERTA)
+  notes            String?
+
+  filledBy           Employee? @relation("VacancyFilledBy", fields: [filledByEmployeeId], references: [id])
+  filledByEmployeeId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([positionId])
+}
+
+// ============================================================================
+// DOCUMENTOS
+// ============================================================================
+
+model EmployeeDocument {
+  id           String       @id @default(cuid())
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId   String
+  type         DocumentType
+  name         String
+  fileName     String
+  storageKey   String // caminho relativo no armazenamento de arquivos
+  mimeType     String
+  sizeBytes    Int
+  issueDate    DateTime?
+  expiryDate   DateTime? // validade
+  uploadedById String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([employeeId])
+  @@index([type])
+  @@index([expiryDate])
+}
+
+// ============================================================================
+// ALERTAS
+// ============================================================================
+
+model Alert {
+  id       String        @id @default(cuid())
+  type     AlertType
+  priority AlertPriority @default(INFORMACAO)
+  status   AlertStatus   @default(ABERTO)
+  title    String
+  message  String
+  dueDate  DateTime?
+
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeId String?
+
+  relatedId String? // id da entidade relacionada (vaga, documento, solicitação...)
+
+  // Chave de deduplicação para geração idempotente de alertas.
+  dedupeKey String @unique
+
+  resolvedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([type])
+  @@index([status])
+  @@index([priority])
+  @@index([employeeId])
+}
+
+// ============================================================================
+// AUDITORIA
+// ============================================================================
+
+model AuditLog {
+  id        String  @id @default(cuid())
+  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId    String?
+  userEmail String?
+  action    String // CREATE, UPDATE, DELETE, LOGIN, LOGOUT, EXPORT...
+  entity    String // nome da entidade afetada
+  entityId  String?
+  changes   Json? // { before, after } dos campos sensíveis
+  ipAddress String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entity])
+  @@index([action])
+  @@index([createdAt])
+}
