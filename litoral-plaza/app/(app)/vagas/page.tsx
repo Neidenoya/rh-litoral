@@ -1,30 +1,30 @@
 import type { Metadata } from "next";
 import { requireModule } from "@/lib/auth/session";
+import { can } from "@/lib/permissions/permissions";
 import { prisma } from "@/lib/db/prisma";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
-import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { vacancyStatusLabels, vacancyStatusTone } from "@/lib/utils/labels";
-import { formatDate } from "@/lib/utils/format";
+import { VacancyManager } from "@/components/vagas/VacancyManager";
 import { differenceInCalendarDays } from "date-fns";
 import { Briefcase, DoorOpen, Loader, CheckCircle2 } from "lucide-react";
 
 export const metadata: Metadata = { title: "Vagas" };
 
 export default async function VagasPage() {
-  await requireModule("vagas");
+  const user = await requireModule("vagas");
 
-  const [vacancies, byStatus] = await Promise.all([
+  const [vacancies, byStatus, positions, managers] = await Promise.all([
     prisma.jobVacancy.findMany({
-      include: { position: { select: { name: true } }, manager: { select: { fullName: true } } },
+      include: { position: { select: { id: true, name: true } }, manager: { select: { id: true, fullName: true } } },
       orderBy: [{ status: "asc" }, { openedAt: "desc" }],
     }),
     prisma.jobVacancy.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.position.findMany({ orderBy: [{ level: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    prisma.employee.findMany({ where: { status: { not: "DESLIGADO" } }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true } }),
   ]);
 
   const count = (s: string) => byStatus.find((b) => b.status === s)?._count._all ?? 0;
+  const now = new Date();
 
   return (
     <>
@@ -37,41 +37,32 @@ export default async function VagasPage() {
         <StatCard label="Total" value={vacancies.length} icon={Briefcase} tone="brand" />
       </div>
 
-      {vacancies.length === 0 ? (
-        <EmptyState icon={Briefcase} title="Nenhuma vaga cadastrada" />
-      ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {vacancies.map((v) => {
-            const overdue =
-              v.expectedFillDate &&
-              (v.status === "ABERTA" || v.status === "EM_PROCESSO") &&
-              differenceInCalendarDays(v.expectedFillDate, new Date()) < 0;
-            return (
-              <Card key={v.id} className="p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-medium text-foreground">{v.position.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {v.code} · {v.areaName ?? "—"}
-                    </p>
-                  </div>
-                  <Badge tone={vacancyStatusTone[v.status]}>{vacancyStatusLabels[v.status]}</Badge>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-muted-foreground">
-                  <span>Motivo: {v.reason}</span>
-                  <span>Posições: {v.headcount}</span>
-                  <span>Aberta em: {formatDate(v.openedAt)}</span>
-                  <span className={overdue ? "text-danger" : ""}>
-                    Previsão: {v.expectedFillDate ? formatDate(v.expectedFillDate) : "—"}
-                    {overdue ? " (vencida)" : ""}
-                  </span>
-                  {v.manager && <span className="col-span-2">Gestor: {v.manager.fullName}</span>}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+      <VacancyManager
+        canCreate={can(user.role, "vagas", "create")}
+        canEdit={can(user.role, "vagas", "edit")}
+        canDelete={can(user.role, "vagas", "delete")}
+        positions={positions}
+        managers={managers.map((m) => ({ id: m.id, name: m.fullName }))}
+        vacancies={vacancies.map((v) => ({
+          id: v.id,
+          code: v.code,
+          positionId: v.positionId,
+          positionName: v.position.name,
+          areaName: v.areaName,
+          managerId: v.managerId,
+          managerName: v.manager?.fullName ?? null,
+          reason: v.reason,
+          headcount: v.headcount,
+          expectedFillDate: v.expectedFillDate ? v.expectedFillDate.toISOString() : null,
+          status: v.status,
+          notes: v.notes,
+          openedAt: v.openedAt.toISOString(),
+          overdue:
+            !!v.expectedFillDate &&
+            (v.status === "ABERTA" || v.status === "EM_PROCESSO") &&
+            differenceInCalendarDays(v.expectedFillDate, now) < 0,
+        }))}
+      />
     </>
   );
 }

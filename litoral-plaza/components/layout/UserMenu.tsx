@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { LogOut, ChevronDown } from "lucide-react";
+import Link from "next/link";
+import { LogOut, ChevronDown, ShieldCheck } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { logout } from "@/actions/auth";
 import { roleLabels } from "@/lib/utils/labels";
@@ -49,10 +50,17 @@ export function UserMenu({
             <p className="truncate text-xs text-muted-foreground">{email}</p>
             <p className="mt-1 text-xs text-brand-600 dark:text-brand-300">{roleLabels[role]}</p>
           </div>
+          <Link
+            href="/seguranca"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-foreground transition-colors hover:bg-muted"
+          >
+            <ShieldCheck className="h-4 w-4" /> Segurança
+          </Link>
           <form action={logout}>
             <button
               type="submit"
-              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-foreground transition-colors hover:bg-muted"
+              className="flex w-full items-center gap-2 border-t border-border px-3 py-2.5 text-left text-sm text-foreground transition-colors hover:bg-muted"
             >
               <LogOut className="h-4 w-4" /> Sair
             </button>

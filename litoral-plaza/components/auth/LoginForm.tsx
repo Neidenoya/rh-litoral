@@ -3,9 +3,9 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { authenticate, type LoginState } from "@/actions/auth";
-import { AlertCircle, LogIn, Loader2 } from "lucide-react";
+import { AlertCircle, LogIn, Loader2, ShieldCheck } from "lucide-react";
 
-function SubmitButton() {
+function SubmitButton({ needs2fa }: { needs2fa?: boolean }) {
   const { pending } = useFormStatus();
   return (
     <button type="submit" className="btn-primary w-full" disabled={pending}>
@@ -15,7 +15,7 @@ function SubmitButton() {
         </>
       ) : (
         <>
-          <LogIn className="h-4 w-4" /> Entrar
+          <LogIn className="h-4 w-4" /> {needs2fa ? "Confirmar código" : "Entrar"}
         </>
       )}
     </button>
@@ -33,10 +33,9 @@ export function LoginForm() {
           <span>{state.error}</span>
         </div>
       )}
+
       <div>
-        <label htmlFor="email" className="label">
-          E-mail corporativo
-        </label>
+        <label htmlFor="email" className="label">E-mail corporativo</label>
         <input
           id="email"
           name="email"
@@ -45,12 +44,12 @@ export function LoginForm() {
           required
           placeholder="voce@litoralplaza.com.br"
           className="input"
+          readOnly={state.needs2fa}
         />
       </div>
+
       <div>
-        <label htmlFor="password" className="label">
-          Senha
-        </label>
+        <label htmlFor="password" className="label">Senha</label>
         <input
           id="password"
           name="password"
@@ -59,9 +58,35 @@ export function LoginForm() {
           required
           placeholder="••••••••"
           className="input"
+          readOnly={state.needs2fa}
         />
       </div>
-      <SubmitButton />
+
+      {state.needs2fa && (
+        <div className="rounded-xl border border-brand-500/30 bg-brand-500/5 p-3">
+          <label htmlFor="token" className="label flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-brand-600 dark:text-brand-300" />
+            Código de verificação (2FA)
+          </label>
+          <input
+            id="token"
+            name="token"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]*"
+            maxLength={6}
+            required
+            placeholder="000000"
+            className="input tracking-[0.4em]"
+            autoFocus
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            Digite o código de 6 dígitos do seu aplicativo autenticador.
+          </p>
+        </div>
+      )}
+
+      <SubmitButton needs2fa={state.needs2fa} />
     </form>
   );
 }

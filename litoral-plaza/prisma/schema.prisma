@@ -153,6 +153,10 @@ model User {
   isActive     Boolean   @default(true)
   lastLoginAt  DateTime?
 
+  // Autenticação em dois fatores (TOTP). O segredo é cifrado em repouso.
+  twoFactorEnabled Boolean @default(false)
+  twoFactorSecret  String?
+
   // Vínculo opcional com o cadastro de colaborador (fonte única de verdade).
   employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   employeeId String?   @unique

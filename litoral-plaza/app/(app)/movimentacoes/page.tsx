@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireModule } from "@/lib/auth/session";
+import { can } from "@/lib/permissions/permissions";
 import { prisma } from "@/lib/db/prisma";
 import { EmployeeService } from "@/lib/services/employee.service";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -8,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Avatar } from "@/components/ui/Avatar";
+import { MovementForm } from "@/components/movimentacoes/MovementForm";
 import { movementTypeLabels, movementTypeTone } from "@/lib/utils/labels";
 import { formatDate } from "@/lib/utils/format";
 import { ArrowLeftRight } from "lucide-react";
@@ -37,23 +39,30 @@ export default async function MovimentacoesPage({
   const type = sp.type as MovementType | undefined;
   const scopeIds = await EmployeeService.resolveScopeIds(user);
 
-  const movements = await prisma.employeeMovement.findMany({
-    where: {
-      ...(type ? { type } : {}),
-      ...(scopeIds ? { employeeId: { in: scopeIds } } : {}),
-    },
-    include: {
-      employee: { select: { id: true, fullName: true, photoUrl: true, position: { select: { name: true } } } },
-    },
-    orderBy: { effectiveDate: "desc" },
-    take: 200,
-  });
+  const canCreate = can(user.role, "movimentacoes", "create");
+  const [movements, employees] = await Promise.all([
+    prisma.employeeMovement.findMany({
+      where: {
+        ...(type ? { type } : {}),
+        ...(scopeIds ? { employeeId: { in: scopeIds } } : {}),
+      },
+      include: {
+        employee: { select: { id: true, fullName: true, photoUrl: true, position: { select: { name: true } } } },
+      },
+      orderBy: { effectiveDate: "desc" },
+      take: 200,
+    }),
+    canCreate
+      ? prisma.employee.findMany({ orderBy: { fullName: "asc" }, select: { id: true, fullName: true } })
+      : Promise.resolve([]),
+  ]);
 
   return (
     <>
       <PageHeader
         title="Movimentações"
-        description="Histórico de admissões, promoções, transferências, afastamentos e desligamentos (registrado automaticamente)."
+        description="Histórico de admissões, promoções, transferências, afastamentos e desligamentos."
+        actions={canCreate && <MovementForm employees={employees.map((e) => ({ id: e.id, name: e.fullName }))} />}
       />
 
       <div className="mb-4 flex flex-wrap gap-2">
