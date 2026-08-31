@@ -3,7 +3,7 @@ import { EmployeeRepository, type EmployeeFilters, type Pagination } from "@/lib
 import { OrganizationRepository } from "@/lib/repositories/organization.repository";
 import { AuditService } from "./audit.service";
 import { dataScope } from "@/lib/permissions/permissions";
-import { encryptField, decryptField, maskCpf } from "@/lib/utils/crypto";
+import { encryptField, decryptField, maskCpf, formatCpf } from "@/lib/utils/crypto";
 import type { SessionUser } from "@/lib/auth/session";
 import type { EmployeeCreateInput, EmployeeUpdateInput } from "@/lib/validations/employee";
 import type { MovementType, Prisma } from "@prisma/client";
@@ -54,7 +54,7 @@ export class EmployeeService {
     const cpf = employee.cpfEncrypted ? decryptField(employee.cpfEncrypted) : null;
     return {
       ...employee,
-      cpf: canSeeCpf ? cpf : maskCpf(cpf),
+      cpf: canSeeCpf ? formatCpf(cpf) : maskCpf(cpf),
       cpfEncrypted: undefined,
     };
   }

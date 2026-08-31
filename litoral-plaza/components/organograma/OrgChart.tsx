@@ -96,8 +96,27 @@ interface TreeNode extends OrgChartNode {
 
 export function OrgChart({ nodes }: { nodes: OrgChartNode[] }) {
   const router = useRouter();
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
+
+  // Por padrão, recolhe as subárvores a partir do 3º nível (depth >= 2),
+  // mostrando presidência → diretorias → gerências para uma visão inicial limpa.
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const depthOf = (n: OrgChartNode): number => {
+      let d = 0;
+      let cur = n;
+      const seen = new Set<string>();
+      while (cur.managerId && byId.has(cur.managerId) && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        cur = byId.get(cur.managerId)!;
+        d++;
+      }
+      return d;
+    };
+    const initial = new Set<string>();
+    for (const n of nodes) if (n.childrenCount > 0 && depthOf(n) >= 2) initial.add(n.id);
+    return initial;
+  });
 
   const toggle = useCallback((id: string) => {
     setCollapsed((prev) => {
@@ -128,7 +147,7 @@ export function OrgChart({ nodes }: { nodes: OrgChartNode[] }) {
     const q = search.trim().toLowerCase();
 
     const layout = (node: TreeNode, depth: number): number => {
-      const isCollapsed = collapsed.has(node.id);
+      const isCollapsed = q ? false : collapsed.has(node.id);
       const visibleChildren = isCollapsed ? [] : node.children;
       let x: number;
       if (visibleChildren.length === 0) {
@@ -185,7 +204,8 @@ export function OrgChart({ nodes }: { nodes: OrgChartNode[] }) {
         edges={rfEdges}
         nodeTypes={nodeTypes}
         fitView
-        minZoom={0.15}
+        fitViewOptions={{ padding: 0.2, maxZoom: 0.9 }}
+        minZoom={0.1}
         maxZoom={1.5}
         proOptions={{ hideAttribution: true }}
         onNodeClick={(_, node) => router.push(`/colaboradores/${node.id}`)}
