@@ -1,0 +1,50 @@
+# ============================================================================
+# LITORAL PLAZA — Ambiente de banco de dados (PostgreSQL) para desenvolvimento
+# e produção em servidor próprio.
+#
+# Uso:
+#   docker compose up -d db      → sobe apenas o banco (volume persistente)
+#   docker compose up -d         → sobe banco + aplicação
+# ============================================================================
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: litoral-plaza-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: litoral
+      POSTGRES_PASSWORD: litoral
+      POSTGRES_DB: litoral_plaza
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litoral -d litoral_plaza"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: litoral-plaza-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgresql://litoral:litoral@db:5432/litoral_plaza?schema=public"
+      AUTH_SECRET: "${AUTH_SECRET:-troque-por-um-segredo-longo-e-aleatorio}"
+      NEXTAUTH_URL: "${NEXTAUTH_URL:-http://localhost:3000}"
+      FIELD_ENCRYPTION_KEY: "${FIELD_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}"
+      NODE_ENV: "production"
+    ports:
+      - "3000:3000"
+    # Aplica as migrações e sobe a aplicação.
+    command: sh -c "npx prisma migrate deploy && node server.js"
+
+volumes:
+  db_data:
+    driver: local

@@ -1,3 +1,17 @@
+> ## 🆕 Nova aplicação: **LITORAL PLAZA — Gestão Integrada de Pessoas** (`litoral-plaza/`)
+>
+> Reconstrução do sistema conforme a nova especificação (Next.js App Router +
+> Prisma + PostgreSQL + NextAuth + React Flow + Recharts + TanStack Table),
+> com todos os módulos de RH funcionando sobre banco real, RBAC, auditoria e LGPD.
+>
+> 👉 **Setup, execução e documentação em [`litoral-plaza/README.md`](litoral-plaza/README.md)**
+> e em [`litoral-plaza/docs/`](litoral-plaza/docs/).
+>
+> O conteúdo abaixo descreve a versão anterior (NestJS + Vite), mantida como
+> referência histórica.
+
+---
+
 # RH – LITORAL
 
 **Sistema Estratégico de Gestão de Pessoas para Administração de Shopping Centers**
